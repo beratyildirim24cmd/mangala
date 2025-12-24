@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Türk Mangalası - Stabil Sürüm</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=Verdana&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --felt-bg-base: #1B5E20;
+            --wood-base: #4E342E;
+            --wood-highlight: #6D4C41;
+            --wood-grain: #3E2723;
+            --pit-inner: #210B08;
+            --pit-shadow: #150503;
+            --stone-body: #F5F5F5;
+            --text-gold: #FFD700;
+            --p1-glow: #00E676;
+            --p2-glow: #FF9100;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--felt-bg-base);
+            font-family: 'Verdana', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            user-select: none;
+            overflow: hidden; /* Sayfanın kaymasını engeller */
+        }
+
+        h1 {
+            font-family: 'Cinzel Decorative', cursive;
+            color: var(--text-gold);
+            font-size: 2.2rem;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            margin: 10px 0;
+        }
+
+        #turn-indicator {
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-bottom: 15px;
+            padding: 8px 25px;
+            border-radius: 20px;
+            background: rgba(0,0,0,0.4);
+            color: white;
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+
+        .board-container {
+            position: relative;
+            width: 950px;
+            height: 450px;
+            background-color: var(--wood-base);
+            border-radius: 30px;
+            border: 8px solid var(--wood-highlight);
+            box-shadow: 0 30px 60px rgba(0,0,0,0.7);
+            /* Ahşap deseni */
+            background-image: repeating-linear-gradient(45deg, rgba(62,39,35,0.6) 0px, rgba(62,39,35,0.6) 2px, transparent 2px, transparent 10px);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 15px;
+            box-sizing: border-box;
+        }
+
+        .store-container {
+            width: 110px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .pits-area {
+            flex-grow: 1;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-around;
+            padding: 10px 0;
+        }
+
+        .row {
+            display: flex;
+            justify-content: space-around;
+            width: 100%;
+        }
+
+        .pit, .store {
+            background-color: var(--pit-inner);
+            position: relative;
+            box-shadow: inset 4px 4px 10px var(--pit-shadow), inset -2px -2px 5px rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .pit {
+            width: 85px;
+            height: 85px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .store {
+            width: 90px;
+            height: 320px;
+            border-radius: 40px;
+            cursor: default;
+        }
+
+        /* Hover Efektleri - Sadece sırası gelende */
+        .active-p1 .row.bottom .pit:hover,
+        .active-p2 .row.top .pit:hover {
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.4);
+            transform: scale(1.03);
+        }
+
+        /* Sayılar */
+        .count-label {
+            position: absolute;
+            color: var(--text-gold);
+            font-weight: bold;
+            font-size: 1.4rem;
+            text-shadow: 2px 2px 2px #000;
+            pointer-events: none;
+            z-index: 5;
+            width: 100%;
+            text-align: center;
+        }
+        .pit .count-label { top: -30px; }
+        .row.bottom .pit .count-label { bottom: -30px; top: auto; }
+        .store .count-label { top: 50%; transform: translateY(-50%); font-size: 2rem; }
+
+        /* TAŞLAR */
+        .stone {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #fff, #ddd);
+            box-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            pointer-events: none;
+            /* ÖNEMLİ: Taşlar eklenirken yumuşak gelsin ama sürekli dönmesin */
+            animation: dropIn 0.3s ease-out;
+        }
+
+        @keyframes dropIn {
+            from { transform: scale(0); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+
+        /* Animasyon sırasında tıklamayı engelle */
+        body.animating .pit {
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        /* Aktif Kuyu Vurgusu (Hamle yaparken yanan ışık) */
+        .highlight-pit {
+            box-shadow: 0 0 20px #FFD700 !important;
+            border: 2px solid #FFD700 !important;
+        }
+
+        /* Modal */
+        #modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            color: white;
+        }
+        button {
+            padding: 10px 25px;
+            font-size: 1.2rem;
+            background: var(--text-gold);
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+
+        .label-text {
+            color: var(--text-gold);
+            font-size: 0.9rem;
+            margin-top: 5px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>⚜ TÜRK MANGALASI ⚜</h1>
+    <div id="turn-indicator">Sıra: Oyuncu 1</div>
+
+    <div class="board-container active-p1" id="board">
+        
+        <div class="store-container">
+            <div class="store" id="pit-13"><span class="count-label">0</span></div>
+            <div class="label-text">P2 HAZİNE</div>
+        </div>
+
+        <div class="pits-area">
+            <div class="row top">
+                <div class="pit" id="pit-12" onclick="move(12)"><span class="count-label">4</span></div>
+                <div class="pit" id="pit-11" onclick="move(11)"><span class="count-label">4</span></div>
+                <div class="pit" id="pit-10" onclick="move(10)"><span class="count-label">4</span></div>
+                <div class="pit" id="pit-9" onclick="move(9)"><span class="count-label">4</span></div>
+                <div class="pit" id="pit-8" onclick="move(8)"><span class="count-label">4</span></div>
+                <div class="pit" id="pit-7" onclick="move(7)"><span class="count-label">4</span></div>
+            </div>
+
+            <div class="row bottom">
+                <div class="pit" id="pit-0" onclick="move(0)"><span class="count-label">4</span></div>
+                <div class="pit" id="pit-1" onclick="move(1)"><span class="count-label">4</span></div>
+                <div class="pit" id="pit-2" onclick="move(2)"><span class="count-label">4</span></div>
+                <div class="pit" id="pit-3" onclick="move(3)"><span class="count-label">4</span></div>
+                <div class="pit" id="pit-4" onclick="move(4)"><span class="count-label">4</span></div>
+                <div class="pit" id="pit-5" onclick="move(5)"><span class="count-label">4</span></div>
+            </div>
+        </div>
+
+        <div class="store-container">
+            <div class="store" id="pit-6"><span class="count-label">0</span></div>
+            <div class="label-text">P1 HAZİNE</div>
+        </div>
+    </div>
+
+    <div id="modal">
+        <h2 id="modal-msg">OYUN BİTTİ</h2>
+        <h3 id="modal-score"></h3>
+        <button onclick="location.reload()">Tekrar Oyna</button>
+    </div>
+
+    <script>
+        // Oyun Durumu
+        let board = [4, 4, 4, 4, 4, 4, 0, 4, 4, 4, 4, 4, 4, 0];
+        let turn = 1; // 1 veya 2
+        let isAnimating = false;
+
+        // Sayfa yüklendiğinde ilk çizimi yap
+        window.onload = () => {
+            renderBoard();
+            updateTurnInfo();
+        };
+
+        // --- GÖRSELLEŞTİRME (STABİL SİSTEM) ---
+        
+        // Bu fonksiyon artık taşları SİLMİYOR, sadece eksikse ekliyor, fazlaysa siliyor.
+        // Böylece ekran "dönmüyor".
+        function renderBoard() {
+            for (let i = 0; i < 14; i++) {
+                const pit = document.getElementById(`pit-${i}`);
+                const label = pit.querySelector('.count-label');
+                const targetCount = board[i];
+                
+                // Sayıyı güncelle
+                label.innerText = targetCount;
+
+                // Mevcut taşları say
+                // .stone sınıfına sahip çocukları al
+                const currentStones = pit.querySelectorAll('.stone');
+                const currentCount = currentStones.length;
+                
+                // Farkı bul
+                const diff = targetCount - currentCount;
+
+                if (diff > 0) {
+                    // Taş EKLE (Mevcutlara dokunma)
+                    for (let k = 0; k < diff; k++) {
+                        // Performans için bir kuyuda görsel olarak max 25 taş olsun
+                        if (currentCount + k >= 25) break; 
+                        addStone(pit, i);
+                    }
+                } else if (diff < 0) {
+                    // Taş SİL (Sondan başla ki doğal görünsün)
+                    for (let k = 0; k < Math.abs(diff); k++) {
+                        const stoneToRemove = pit.querySelector('.stone:last-child');
+                        if (stoneToRemove) stoneToRemove.remove();
+                    }
+                }
+            }
+        }
+
+        function addStone(pit, idx) {
+            const stone = document.createElement('div');
+            stone.classList.add('stone');
+            
+            // Taşların dağılacağı alan sınırları
+            const isStore = (idx === 6 || idx === 13);
+            const w = isStore ? 60 : 40; 
+            const h = isStore ? 200 : 40;
+
+            // Rastgele pozisyon (Merkezden sapma)
+            const rX = (Math.random() - 0.5) * w; 
+            const rY = (Math.random() - 0.5) * h;
+
+            stone.style.left = `calc(50% + ${rX}px)`;
+            stone.style.top = `calc(50% + ${rY}px)`;
+            
+            pit.appendChild(stone);
+        }
+
+        function updateTurnInfo() {
+            const ind = document.getElementById('turn-indicator');
+            const cont = document.getElementById('board');
+            
+            cont.classList.remove('active-p1', 'active-p2');
+
+            if (turn === 1) {
+                ind.innerText = "Sıra: Oyuncu 1 (Aşağı)";
+                ind.style.borderColor = "var(--p1-glow)";
+                ind.style.color = "var(--p1-glow)";
+                cont.classList.add('active-p1');
+            } else {
+                ind.innerText = "Sıra: Oyuncu 2 (Yukarı)";
+                ind.style.borderColor = "var(--p2-glow)";
+                ind.style.color = "var(--p2-glow)";
+                cont.classList.add('active-p2');
+            }
+        }
+
+        // --- OYUN MANTIĞI ---
+
+        async function move(idx) {
+            if (isAnimating) return;
+            // Sıra kontrolü
+            if (turn === 1 && (idx < 0 || idx > 5)) return;
+            if (turn === 2 && (idx < 7 || idx > 12)) return;
+            // Boş kuyu kontrolü
+            if (board[idx] === 0) return;
+
+            isAnimating = true;
+            document.body.classList.add('animating');
+
+            // 1. Taşları Eline Al
+            let stones = board[idx];
+            board[idx] = 0;
+            renderBoard(); // Anında güncelle
+            await sleep(300);
+
+            // 2. Dağıtma Rotasını Hesapla
+            let path = [];
+            let current = idx;
+
+            if (stones === 1) {
+                let next = (idx + 1) % 14;
+                path.push(next);
+            } else {
+                // Kural: 1 taş kendi kuyusuna bırakılır
+                path.push(idx); // Kendi kuyusu
+                stones--;
+                for (let i = 0; i < stones; i++) {
+                    current = (current + 1) % 14;
+                    // Rakip hazineyi atla
+                    if (turn === 1 && current === 13) current = 0;
+                    if (turn === 2 && current === 6) current = 7;
+                    path.push(current);
+                }
+            }
+
+            // 3. Adım Adım Dağıt (Görsel Animasyon)
+            for (let targetIdx of path) {
+                board[targetIdx]++;
+                
+                // Kuyuyu vurgula
+                const pitEl = document.getElementById(`pit-${targetIdx}`);
+                pitEl.classList.add('highlight-pit');
+                
+                renderBoard(); // Sadece 1 taş ekler, diğerlerini bozmaz!
+                
+                await sleep(250); // Hız ayarı (Bekleme süresi)
+                pitEl.classList.remove('highlight-pit');
+            }
+
+            // 4. Son Taşa Göre Kurallar
+            let lastIdx = path[path.length - 1];
+            await checkRules(lastIdx);
+        }
+
+        async function checkRules(lastIdx) {
+            let captured = false;
+            let log = "";
+
+            // Kural: Çift yapma (Rakip bölgesi)
+            const isOpponent = (turn === 1 && lastIdx >= 7 && lastIdx <= 12) ||
+                               (turn === 2 && lastIdx >= 0 && lastIdx <= 5);
+            
+            if (isOpponent && board[lastIdx] % 2 === 0) {
+                await sleep(200);
+                const loot = board[lastIdx];
+                board[lastIdx] = 0;
+                const store = turn === 1 ? 6 : 13;
+                board[store] += loot;
+                renderBoard();
+                // Hazineyi parlat
+                flashStore(store);
+                captured = true;
+            }
+
+            // Kural: Boş kuyu (Kendi bölgesi)
+            const isOwn = (turn === 1 && lastIdx >= 0 && lastIdx <= 5) ||
+                          (turn === 2 && lastIdx >= 7 && lastIdx <= 12);
+            
+            if (!captured && isOwn && board[lastIdx] === 1) {
+                const opposite = 12 - lastIdx;
+                if (board[opposite] > 0) {
+                    await sleep(200);
+                    const loot = board[opposite] + 1;
+                    board[opposite] = 0;
+                    board[lastIdx] = 0;
+                    const store = turn === 1 ? 6 : 13;
+                    board[store] += loot;
+                    renderBoard();
+                    flashStore(store);
+                }
+            }
+
+            // Sıra değişimi
+            const inStore = (turn === 1 && lastIdx === 6) || (turn === 2 && lastIdx === 13);
+            if (!inStore) {
+                turn = 3 - turn;
+            }
+            
+            updateTurnInfo();
+            isAnimating = false;
+            document.body.classList.remove('animating');
+            checkGameOver();
+        }
+
+        function flashStore(idx) {
+            const el = document.getElementById(`pit-${idx}`);
+            el.style.boxShadow = "0 0 30px #fff";
+            setTimeout(() => { el.style.boxShadow = ""; }, 500);
+        }
+
+        function checkGameOver() {
+            const p1Sum = board.slice(0, 6).reduce((a,b)=>a+b, 0);
+            const p2Sum = board.slice(7, 13).reduce((a,b)=>a+b, 0);
+
+            if (p1Sum === 0 || p2Sum === 0) {
+                board[6] += p1Sum;
+                board[13] += p2Sum;
+                for(let i=0; i<6; i++) board[i]=0;
+                for(let i=7; i<13; i++) board[i]=0;
+                renderBoard();
+                
+                let msg = "BERABERE";
+                if (board[6] > board[13]) msg = "KAZANAN: OYUNCU 1";
+                if (board[13] > board[6]) msg = "KAZANAN: OYUNCU 2";
+                
+                document.getElementById('modal-msg').innerText = msg;
+                document.getElementById('modal-score').innerText = `P1: ${board[6]} - P2: ${board[13]}`;
+                document.getElementById('modal').style.display = 'flex';
+            }
+        }
+
+        function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+    </script>
+</body>
+</html>
